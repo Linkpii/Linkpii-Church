@@ -1,0 +1,37 @@
+# Render Blueprint — one web service that runs the API AND the website.
+# Create it with: Render dashboard -> New -> Blueprint -> pick this repo.
+# (To reuse your existing Render service instead, just point it at this repo
+# and set Build Command = `npm run build`, Start Command = `npm start`.)
+services:
+  - type: web
+    name: linkpii-church
+    runtime: node
+    plan: starter
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # Secrets — Render asks you for these when the Blueprint is created.
+      # Copy the same values from your current Render service so existing
+      # logins keep working (JWT_SECRET) and the same database is used.
+      - key: MONGODBLK_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      # The public address, first. e.g. https://linkpiichurch.com
+      # (add ,http://localhost:3000 after it if you develop locally)
+      - key: FRONTEND_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        sync: false
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: BILLING_GRACE_DAYS
+        value: "7"
