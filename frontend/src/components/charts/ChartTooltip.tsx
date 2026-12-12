@@ -29,7 +29,7 @@ export function ChartTooltip({
   const point = payload[0];
   const label = String((point.payload as { label?: string } | undefined)?.label ?? "");
   const value = Number(point.value ?? 0);
-  const swatch = typeof color === "function" ? color(label) : (color ?? "#2a78d6");
+  const swatch = typeof color === "function" ? color(label) : (color ?? "var(--chart-1)");
   const text = formatValue ? formatValue(value, label) : value.toLocaleString();
 
   return (
@@ -39,7 +39,7 @@ export function ChartTooltip({
         background: "var(--surface)",
         border: "1px solid var(--border)",
         borderRadius: "0.6rem",
-        boxShadow: "0 4px 12px rgba(20, 20, 43, 0.14)",
+        boxShadow: "0 4px 12px var(--shadow-strong)",
         padding: "0.5rem 0.7rem",
         display: "flex",
         alignItems: "center",

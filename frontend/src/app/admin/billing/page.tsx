@@ -21,6 +21,9 @@ type Pricing = {
   amount: number;
   tier: PriceTier;
   tiers: PriceTier[];
+  // Above the last fixed tier, the price rises by `stepPrice` for every
+  // further `stepSize` people.
+  above?: { stepSize: number; stepPrice: number };
 };
 
 function tierRange(t: PriceTier): string {
@@ -198,17 +201,29 @@ function BillingContent() {
           </div>
           <div className="divide-y divide-border">
             {pricing.tiers.map((t) => {
-              const current = t.min === pricing.tier.min;
+              const openEnded = t.max === null;
+              // The last row stands for every size above the fixed tiers.
+              const current = openEnded ? pricing.tier.min >= t.min : t.min === pricing.tier.min;
               return (
                 <div
                   key={t.min}
                   className={`p-4 flex items-center justify-between gap-4 ${current ? "bg-primary-soft" : ""}`}
                 >
-                  <p className="text-sm text-foreground">
-                    {tierRange(t)}
-                    {current && <span className="badge badge-success ml-2">Your church</span>}
+                  <div>
+                    <p className="text-sm text-foreground">
+                      {tierRange(t)}
+                      {current && <span className="badge badge-success ml-2">Your church</span>}
+                    </p>
+                    {openEnded && pricing.above && (
+                      <p className="text-xs text-muted mt-0.5">
+                        Then {formatMoney(pricing.above.stepPrice)} more for every extra {pricing.above.stepSize} members.
+                      </p>
+                    )}
+                  </div>
+                  <p className="text-sm font-semibold text-foreground">
+                    {openEnded && "from "}
+                    {formatMoney(t.amount)} / month
                   </p>
-                  <p className="text-sm font-semibold text-foreground">{formatMoney(t.amount)} / month</p>
                 </div>
               );
             })}

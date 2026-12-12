@@ -1,32 +1,25 @@
 "use client";
 
-import { useState } from "react";
-import { Bar, BarChart, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useId, useState } from "react";
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChartTooltip } from "./ChartTooltip";
+import { BarGradient } from "./BarGradient";
 
 // Fixed categorical slot order (validated together — see the dataviz
 // skill's palette.md). Never re-ordered by value: a category keeps its
 // color even as counts change week to week.
-const SLOT_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"];
+const SLOT_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)"];
+// Each slot's hovered step (darker in light mode, lighter in dark mode).
+const SLOT_HOVER_COLORS = ["var(--chart-1-hover)", "var(--chart-2-hover)", "var(--chart-3-hover)", "var(--chart-4-hover)"];
 
 export type CategoricalDatum = { label: string; value: number };
-
-// One step darker than its own slot color — the hovered bar "lifts", per
-// the dataviz skill's interaction rules — computed rather than a second
-// hardcoded palette, since each slot has its own hue.
-function darken(hex: string, amount = 0.16): string {
-  const n = parseInt(hex.slice(1), 16);
-  const r = Math.max(0, Math.round(((n >> 16) & 255) * (1 - amount)));
-  const g = Math.max(0, Math.round(((n >> 8) & 255) * (1 - amount)));
-  const b = Math.max(0, Math.round((n & 255) * (1 - amount)));
-  return `rgb(${r}, ${g}, ${b})`;
-}
 
 // Slots 3 (aqua) and 4 (yellow) sit below 3:1 contrast on the light
 // surface — the dataviz skill's "relief rule" for that case is mandatory
 // visible direct labels, which this chart always renders.
 export function CategoricalBreakdownChart({ data, height = 260 }: { data: CategoricalDatum[]; height?: number }) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
 
   if (data.length === 0) {
     return <p className="text-sm text-muted py-10 text-center">No check-ins yet.</p>;
@@ -40,12 +33,21 @@ export function CategoricalBreakdownChart({ data, height = 260 }: { data: Catego
 
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} margin={{ top: 20, right: 12, left: 0, bottom: 4 }} barCategoryGap="24%">
+      <BarChart data={data} margin={{ top: 24, right: 12, left: 0, bottom: 4 }} barCategoryGap="26%">
+        <defs>
+          {SLOT_COLORS.map((color, i) => (
+            <BarGradient key={`b${i}`} id={`cat-${uid}-${i}`} color={color} />
+          ))}
+          {SLOT_HOVER_COLORS.map((color, i) => (
+            <BarGradient key={`h${i}`} id={`cat-${uid}-${i}-h`} color={color} />
+          ))}
+        </defs>
+        <CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="3 5" />
         <XAxis
           dataKey="label"
-          axisLine={{ stroke: "#c3c2b7" }}
+          axisLine={{ stroke: "var(--chart-axis-line)" }}
           tickLine={false}
-          tick={{ fill: "#52514e", fontSize: 12 }}
+          tick={{ fill: "var(--chart-axis-text)", fontSize: 12 }}
           interval={0}
         />
         <YAxis hide domain={[0, (max: number) => Math.ceil(max * 1.2) || 1]} />
@@ -53,7 +55,7 @@ export function CategoricalBreakdownChart({ data, height = 260 }: { data: Catego
             the comment there. The tooltip also surfaces each slice's share
             of the total, which the direct labels alone don't show. */}
         <Tooltip
-          cursor={{ fill: "var(--border)", opacity: 0.45 }}
+          cursor={{ fill: "var(--primary-soft)", opacity: 0.7 }}
           content={(props) => (
             <ChartTooltip
               {...props}
@@ -64,15 +66,15 @@ export function CategoricalBreakdownChart({ data, height = 260 }: { data: Catego
         />
         <Bar
           dataKey="value"
-          radius={[4, 4, 0, 0]}
-          maxBarSize={24}
+          radius={[8, 8, 0, 0]}
+          maxBarSize={44}
           isAnimationActive={false}
           onMouseEnter={(_, index) => setActiveIndex(index)}
           onMouseLeave={() => setActiveIndex(null)}
         >
           {data.map((_, i) => {
-            const base = SLOT_COLORS[i % SLOT_COLORS.length];
-            return <Cell key={i} fill={i === activeIndex ? darken(base) : base} />;
+            const slot = i % SLOT_COLORS.length;
+            return <Cell key={i} fill={`url(#cat-${uid}-${slot}${i === activeIndex ? "-h" : ""})`} />;
           })}
           <LabelList
             dataKey="value"
@@ -80,7 +82,7 @@ export function CategoricalBreakdownChart({ data, height = 260 }: { data: Catego
             formatter={(v: string | number | boolean | null | undefined) =>
               v === null || v === undefined ? "" : Number(v).toLocaleString()
             }
-            style={{ fill: "#0b0b0b", fontSize: 12, fontWeight: 600 }}
+            style={{ fill: "var(--chart-label)", fontSize: 13, fontWeight: 700 }}
           />
         </Bar>
       </BarChart>

@@ -18,7 +18,73 @@
   --warning-soft: #fbeeea;
   --danger: #dc2626;
   --danger-soft: #fef2f2;
+  /* Text that sits ON a solid brand/danger fill. White in light mode; a
+     near-black in dark mode, where the fills become bright. */
+  --on-primary: #ffffff;
+  --on-danger: #ffffff;
+  --shadow: rgba(20, 20, 43, 0.04);
+  --shadow-strong: rgba(20, 20, 43, 0.14);
+
+  /* Chart colours — categorical slots 1-4, the single sequential hue for
+     magnitude charts, and the quiet axis line. Each has a hover step. */
+  --chart-1: #b9770e;
+  --chart-1-hover: #8f5a07;
+  --chart-2: #0e7a86;
+  --chart-2-hover: #0a5d66;
+  --chart-3: #7a4fb5;
+  --chart-3-hover: #5d3a8c;
+  --chart-4: #4b5b6b;
+  --chart-4-hover: #364350;
+  --chart-axis-line: #d9cfca;
+  --chart-axis-text: #6b5a53;
+  --chart-grid: #efe7e3;
+  --chart-label: #1f130f;
+
+  color-scheme: light;
 }
+
+/* Dark theme. Applied by setting data-theme="dark" on <html> (the inline
+   script in layout.tsx does this before first paint, so there is no flash).
+   Same brand: the gold lifts to a brighter step so it keeps >=4.5:1 on dark
+   surfaces; every text/background pair below was checked for WCAG AA. */
+:root[data-theme="dark"] {
+  --background: #130f0d;
+  --surface: #1c1613;
+  --foreground: #f4ece7;
+  --muted: #ac9a92;
+  --border: #3a2f2a;
+  --primary: #e3a93f;
+  --primary-hover: #f0bc5a;
+  --primary-soft: #2c2112;
+  --success: #4ade80;
+  --success-soft: #11291a;
+  --warning: #f2905f;
+  --warning-soft: #35190f;
+  --danger: #f87171;
+  --danger-soft: #3b1717;
+  --on-primary: #1f130f;
+  --on-danger: #1f130f;
+  --shadow: rgba(0, 0, 0, 0.35);
+  --shadow-strong: rgba(0, 0, 0, 0.55);
+
+  --chart-1: #e3a93f;
+  --chart-1-hover: #f0bc5a;
+  --chart-2: #3cc3cf;
+  --chart-2-hover: #6fd6df;
+  --chart-3: #b79bf0;
+  --chart-3-hover: #cdb8f6;
+  --chart-4: #9fb3c4;
+  --chart-4-hover: #bccad7;
+  --chart-axis-line: #3a2f2a;
+  --chart-axis-text: #ac9a92;
+  --chart-grid: #2a211d;
+  --chart-label: #f4ece7;
+
+  color-scheme: dark;
+}
+
+/* Lets `dark:` utilities follow the data-theme switch (not just the OS). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
   --color-background: var(--background);
@@ -35,6 +101,8 @@
   --color-warning-soft: var(--warning-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-on-primary: var(--on-primary);
+  --color-on-danger: var(--on-danger);
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
@@ -45,6 +113,39 @@ body {
   font-family: var(--font-sans);
 }
 
+/* Smooth the theme change, but never on first paint (the script adds the
+   class only after the user flips the switch) and never for people who
+   asked for less motion. */
+html.theme-fade,
+html.theme-fade *,
+html.theme-fade *::before,
+html.theme-fade *::after {
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, fill 0.2s ease !important;
+}
+
+::selection {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+/* Keyboard users get a clear ring on every control. */
+:where(a, button, [role="button"], summary):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-fade,
+  html.theme-fade *,
+  html.theme-fade *::before,
+  html.theme-fade *::after {
+    transition: none !important;
+  }
+  .btn {
+    transition: none;
+  }
+}
+
 * {
   border-color: var(--border);
 }
@@ -53,7 +154,7 @@ body {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 1rem;
-  box-shadow: 0 1px 2px rgba(20, 20, 43, 0.04);
+  box-shadow: 0 1px 2px var(--shadow);
 }
 
 .btn {
@@ -72,7 +173,7 @@ body {
 
 .btn-primary {
   background: var(--primary);
-  color: white;
+  color: var(--on-primary);
 }
 .btn-primary:hover {
   background: var(--primary-hover);
@@ -99,7 +200,7 @@ body {
 }
 .btn-danger:hover {
   background: var(--danger);
-  color: white;
+  color: var(--on-danger);
 }
 
 .input {
@@ -114,6 +215,14 @@ body {
 .input:focus {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
+}
+.input::placeholder {
+  color: var(--muted);
+  opacity: 0.75;
+}
+.input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .badge {

@@ -81,7 +81,7 @@ const METHOD_LABEL: Record<NonNullable<Method>, string> = {
 // loses to the all-sides border colour depending on stylesheet order.
 const MONTH_STYLE: Record<Month["status"], { label: string; badge: string; bar: string }> = {
   paid: { label: "Paid", badge: "badge-success", bar: "var(--success)" },
-  covered: { label: "Covered", badge: "badge-success", bar: "color-mix(in srgb, var(--success) 45%, white)" },
+  covered: { label: "Covered", badge: "badge-success", bar: "color-mix(in srgb, var(--success) 45%, var(--surface))" },
   trial: { label: "Free trial", badge: "badge-muted", bar: "var(--muted)" },
   unpaid: { label: "Not paid", badge: "bg-danger-soft text-danger", bar: "var(--danger)" },
 };

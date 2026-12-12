@@ -11,7 +11,7 @@
  *
  * Bump VERSION to force every device to drop its old cached files.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC_CACHE = `linkpii-static-${VERSION}`;
 const PAGE_CACHE = `linkpii-pages-${VERSION}`;
 const MAX_PAGES = 40;

@@ -114,7 +114,7 @@ export default function MemberDetailPage({ params }: { params: Promise<{ id: str
           <h2 className="font-semibold text-foreground mb-4 self-start">Check-in QR code</h2>
           {qrDataUrl && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={qrDataUrl} alt={`QR code for ${member.name}`} className="w-56 h-56 rounded-xl border border-border" />
+            <img src={qrDataUrl} alt={`QR code for ${member.name}`} className="w-56 h-56 rounded-xl border border-border bg-white" />
           )}
           <p className="text-xs text-muted mt-3">
             An usher scanning this in the check-in kiosk marks {member.name.split(" ")[0]} present for whichever

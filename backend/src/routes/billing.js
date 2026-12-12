@@ -11,8 +11,8 @@ const { pricingForChurch, priceForCount } = require("../lib/pricing");
 const router = express.Router();
 
 // PRICING: the monthly price depends on how many members the church has
-// (tiers in lib/pricing.js — GH₵100 up to 50, 200 for 51–100, 250 for
-// 101–200, 400 from 201). It is worked out fresh at the moment a church
+// (tiers in lib/pricing.js — GH₵250 up to 50, 350 for 51–100, 450 for
+// 101–150, 550 for 151–200, then +100 for every further 50). It is worked out fresh at the moment a church
 // pays, never stored as "the church's price". Because of that, card
 // payments are NOT attached to a Paystack Plan any more: a plan charges one
 // fixed amount forever, which would keep billing a growing church its old
@@ -77,7 +77,13 @@ router.get("/status", requireAuth, requireAdmin, async (req, res) => {
   ]);
   res.json({
     subscription: serializeSubscription(sub, pricing),
-    pricing: { memberCount: pricing.memberCount, amount: pricing.amount, tier: pricing.tier, tiers: pricing.tiers },
+    pricing: {
+      memberCount: pricing.memberCount,
+      amount: pricing.amount,
+      tier: pricing.tier,
+      tiers: pricing.tiers,
+      above: pricing.above,
+    },
     invoices: invoices.map(serializeInvoice),
     restricted: access.restricted,
     trialEndsAt: access.trialEndsAt,

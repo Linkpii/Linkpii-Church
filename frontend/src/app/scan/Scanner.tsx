@@ -147,7 +147,7 @@ export default function Scanner({ serviceId }: { serviceId: string }) {
       {error && <p className="text-sm text-danger bg-danger-soft rounded-lg px-3 py-2 mb-3">{error}</p>}
 
       <div
-        className="relative rounded-xl overflow-hidden bg-black/5 border border-border"
+        className="relative rounded-xl overflow-hidden bg-border/40 border border-border"
         style={{ minHeight: running ? undefined : 220 }}
       >
         {/* html5-qrcode injects a <video> here directly via the DOM, outside

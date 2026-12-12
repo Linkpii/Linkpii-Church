@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="theme-color" content="#9b6308" />
   <title>Offline — Linkpii Church Management</title>
   <style>
@@ -14,6 +15,12 @@
     p { font-size: .9rem; line-height: 1.5; color: #5f5650; margin: 0 0 1.25rem; }
     button { background: #9b6308; color: #fff; border: 0; border-radius: .5rem; padding: .65rem 1.25rem;
       font-size: .9rem; font-weight: 600; cursor: pointer; }
+    /* Follows the device's dark mode (this page can't read the app's own switch). */
+    @media (prefers-color-scheme: dark) {
+      body { background: #130f0d; color: #f4ece7; }
+      p { color: #ac9a92; }
+      button { background: #e3a93f; color: #1f130f; }
+    }
   </style>
 </head>
 <body>

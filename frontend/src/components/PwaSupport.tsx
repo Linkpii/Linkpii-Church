@@ -34,7 +34,7 @@ export default function PwaSupport() {
   return (
     <div
       role="status"
-      className="fixed inset-x-0 bottom-0 z-50 pb-[max(0.375rem,env(safe-area-inset-bottom))] bg-foreground text-white text-center text-xs font-medium px-3 py-1.5"
+      className="fixed inset-x-0 bottom-0 z-50 pb-[max(0.375rem,env(safe-area-inset-bottom))] bg-foreground text-background text-center text-xs font-medium px-3 py-1.5"
     >
       You&apos;re offline — changes can&apos;t be saved until your connection is back.
     </div>

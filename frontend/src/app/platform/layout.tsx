@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import Image from "next/image";
 import ServerUnreachable from "@/components/ServerUnreachable";
+import ThemeToggle from "@/components/ThemeToggle";
 
 // Deliberately NOT <RequireAuth> — that component only checks "is someone
 // signed in" and sends anyone who isn't to /login. This page needs a
@@ -59,6 +60,7 @@ function PlatformShell({ children }: { children: React.ReactNode }) {
           </Link>
           <div className="flex items-center gap-3">
             <span className="hidden sm:inline text-sm text-foreground font-medium">{user?.name}</span>
+            <ThemeToggle />
             <button onClick={signOut} className="btn btn-secondary !py-1.5 !px-3 text-xs">
               Sign out
             </button>

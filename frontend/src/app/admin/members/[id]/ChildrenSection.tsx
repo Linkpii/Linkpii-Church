@@ -153,7 +153,7 @@ function ChildRow({ child, onChanged }: { child: Child; onChanged: () => void })
       {expanded && qrDataUrl && (
         <div className="flex flex-col items-center gap-2 mt-3 p-4 rounded-xl bg-primary-soft/30">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={qrDataUrl} alt={`QR code for ${child.name}`} className="w-40 h-40 rounded-lg border border-border" />
+          <img src={qrDataUrl} alt={`QR code for ${child.name}`} className="w-40 h-40 rounded-lg border border-border bg-white" />
           <a href={qrDataUrl} download={`${child.name.replace(/\s+/g, "_")}_qr.png`} className="btn btn-secondary !py-1.5 !px-3 text-xs">
             Download
           </a>

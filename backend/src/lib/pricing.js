@@ -6,18 +6,38 @@ const Child = require("../models/Child");
 // checkout, the platform admin's manual "Paid" button, and the platform
 // dashboard all read them from this file, so a price change is one edit.
 //
-// `max: null` means "and above". The first tier starts at 1 (a church with
-// 0 members — e.g. one that has only just signed up — pays the first tier).
+// The first tier starts at 1 (a church with 0 members — e.g. one that has
+// only just signed up — pays the first tier). Up to 200 people there are four
+// fixed tiers; above 200 there is no top tier: every further block of 50
+// people adds STEP_PRICE (201–250 = GH₵650, 251–300 = GH₵750, and so on).
+const BASE_TIERS = [
+  { min: 1, max: 50, amount: 250 },
+  { min: 51, max: 100, amount: 350 },
+  { min: 101, max: 150, amount: 450 },
+  { min: 151, max: 200, amount: 550 },
+];
+const STEP_SIZE = 50;
+const STEP_PRICE = 100;
+const TOP_TIER = BASE_TIERS[BASE_TIERS.length - 1];
+
+// The table shown to churches: the four fixed tiers, then one open-ended row
+// ("201 and above", starting at its first price — see `above` below).
 const PRICE_TIERS = [
-  { min: 1, max: 50, amount: 100 },
-  { min: 51, max: 100, amount: 200 },
-  { min: 101, max: 200, amount: 250 },
-  { min: 201, max: null, amount: 400 },
+  ...BASE_TIERS,
+  { min: TOP_TIER.max + 1, max: null, amount: TOP_TIER.amount + STEP_PRICE },
 ];
 
 function tierForCount(count) {
   const n = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
-  return PRICE_TIERS.find((t) => t.max === null || n <= t.max);
+  const base = BASE_TIERS.find((t) => n <= t.max);
+  if (base) return base;
+  // Above the top fixed tier: work out which block of 50 the church is in.
+  const blocks = Math.ceil((n - TOP_TIER.max) / STEP_SIZE);
+  return {
+    min: TOP_TIER.max + (blocks - 1) * STEP_SIZE + 1,
+    max: TOP_TIER.max + blocks * STEP_SIZE,
+    amount: TOP_TIER.amount + blocks * STEP_PRICE,
+  };
 }
 
 function priceForCount(count) {
@@ -40,7 +60,7 @@ async function countChurchMembers(churchId) {
 async function pricingForChurch(churchId) {
   const memberCount = await countChurchMembers(churchId);
   const tier = tierForCount(memberCount);
-  return { memberCount, amount: tier.amount, tier, tiers: PRICE_TIERS };
+  return { memberCount, amount: tier.amount, tier, tiers: PRICE_TIERS, above: { stepSize: STEP_SIZE, stepPrice: STEP_PRICE } };
 }
 
-module.exports = { PRICE_TIERS, tierForCount, priceForCount, countChurchMembers, pricingForChurch };
+module.exports = { PRICE_TIERS, BASE_TIERS, STEP_SIZE, STEP_PRICE, tierForCount, priceForCount, countChurchMembers, pricingForChurch };

@@ -251,7 +251,7 @@ export default function MemberImport({ onImported }: { onImported?: () => void }
               type="file"
               accept=".csv,.xlsx,.xls"
               onChange={onFileSelected}
-              className="text-sm text-muted file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white hover:file:bg-primary-hover"
+              className="text-sm text-muted file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-on-primary hover:file:bg-primary-hover"
             />
             <button onClick={downloadTemplate} className="text-xs text-primary font-semibold whitespace-nowrap">
               Download a template

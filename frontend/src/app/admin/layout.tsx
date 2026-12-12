@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import RequireAuth from "@/components/RequireAuth";
 import Image from "next/image";
+import ThemeToggle from "@/components/ThemeToggle";
 
 type NavItem = { href: string; label: string; adminOnly?: boolean };
 
@@ -33,8 +34,8 @@ function isNavItemActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function NavLink({ href, label, active, mobile }: { href: string; label: string; active: boolean; mobile?: boolean }) {
-  const base = mobile ? "px-3 py-1.5 rounded-lg whitespace-nowrap" : "px-3 py-2 rounded-lg";
+function NavLink({ href, label, active }: { href: string; label: string; active: boolean }) {
+  const base = "px-3 py-1.5 rounded-lg whitespace-nowrap shrink-0";
   const state = active
     ? "bg-primary-soft text-primary font-medium"
     : "text-muted hover:text-foreground hover:bg-primary-soft";
@@ -59,36 +60,35 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <header className="border-b border-border bg-surface sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between h-16">
-          <div className="flex items-center gap-8">
-            <Link href="/admin" className="flex items-center gap-2 font-semibold text-foreground">
-              <Image src="/linkpii-logo.jpg" alt="Linkpii" width={32} height={32} className="rounded-full object-cover" />
-              Linkpii Church Management
-            </Link>
-            <nav className="hidden sm:flex items-center gap-1 text-sm">
-              {visibleItems.map((item) => (
-                <NavLink key={item.href} href={item.href} label={item.label} active={isNavItemActive(pathname, item.href)} />
-              ))}
-            </nav>
-          </div>
-          <div className="flex items-center gap-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3 h-16">
+          <Link href="/admin" className="flex items-center gap-2 font-semibold text-foreground min-w-0">
+            <Image src="/linkpii-logo.jpg" alt="Linkpii" width={32} height={32} className="rounded-full object-cover shrink-0" />
+            <span className="truncate">Linkpii Church Management</span>
+          </Link>
+          <div className="flex items-center gap-3 shrink-0">
             <div className="hidden sm:flex flex-col items-end leading-tight">
-              <span className="text-sm text-foreground font-medium">{user?.name}</span>
-              {user?.churchName && <span className="text-xs text-muted">{user.churchName}</span>}
+              <span className="text-sm text-foreground font-medium whitespace-nowrap">{user?.name}</span>
+              {user?.churchName && <span className="text-xs text-muted whitespace-nowrap">{user.churchName}</span>}
             </div>
-            <button onClick={signOut} className="btn btn-secondary !py-1.5 !px-3 text-xs">
+            <ThemeToggle />
+            <button onClick={signOut} className="btn btn-secondary !py-1.5 !px-3 text-xs whitespace-nowrap">
               Sign out
             </button>
           </div>
         </div>
-        <nav className="sm:hidden flex items-center gap-1 text-sm px-4 pb-3 overflow-x-auto">
+        {/* One scrollable row of tabs for every screen size — with a dozen
+            sections a single header row ran out of room on laptops and
+            pushed "Sign out" off the screen. */}
+        <nav
+          aria-label="Main"
+          className="max-w-6xl mx-auto flex items-center gap-1 text-sm px-4 sm:px-6 pb-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
           {visibleItems.map((item) => (
             <NavLink
               key={item.href}
               href={item.href}
-              label={item.href === "/scan" ? "Scan" : item.label}
+              label={item.href === "/scan" ? "Scan / Check-in" : item.label}
               active={isNavItemActive(pathname, item.href)}
-              mobile
             />
           ))}
         </nav>
