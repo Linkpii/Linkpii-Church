@@ -6,6 +6,12 @@ const memberSchema = new mongoose.Schema({
   email: { type: String, default: null, trim: true },
   qrToken: { type: String, required: true, unique: true },
   active: { type: Boolean, default: true },
+  // Set when the church moves this person from the member list to its
+  // visitors list ("Move to visitors"). The record is kept (tithes, levy
+  // contributions and attendance still point at it), but the person is
+  // inactive, hidden from the member list, and no longer counted for billing.
+  movedToVisitorId: { type: mongoose.Schema.Types.ObjectId, ref: "Visitor", default: null },
+  movedToVisitorAt: { type: Date, default: null },
   // Every query against this collection MUST filter by churchId — this is
   // what keeps one church's members invisible to every other church.
   churchId: { type: mongoose.Schema.Types.ObjectId, ref: "Church", required: true, index: true },

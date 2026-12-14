@@ -3,6 +3,7 @@ const rateLimit = require("express-rate-limit");
 const QRCode = require("qrcode");
 const Member = require("../models/Member");
 const Child = require("../models/Child");
+const Visitor = require("../models/Visitor");
 const Attendance = require("../models/Attendance");
 const Church = require("../models/Church");
 const { requireAuth } = require("../middleware/auth");
@@ -179,7 +180,8 @@ async function findOwnMember(id, churchId) {
 
 // GET /api/members?active=true|false
 router.get("/", async (req, res) => {
-  const filter = { churchId: req.user.churchId };
+  // People moved to the visitors list stay in the database but are not members any more.
+  const filter = { churchId: req.user.churchId, movedToVisitorId: null };
   if (req.query.active === "true") filter.active = true;
   if (req.query.active === "false") filter.active = false;
   const members = await Member.find(filter).sort({ name: 1 });
@@ -366,6 +368,61 @@ router.post("/:id/reactivate", async (req, res) => {
   if (!owned) return res.status(404).json({ error: "Member not found." });
   const member = await Member.findByIdAndUpdate(req.params.id, { active: true }, { new: true });
   res.json({ member: serialize(member) });
+});
+
+// POST /api/members/:id/move-to-visitors  { note? }
+// Moves a person off the member list and onto the visitors list (for someone
+// who was added as a member by mistake, or who is no longer part of the
+// church but still comes now and then). A visitor entry is created with the
+// person's name, phone and email. The member record is kept, so past tithes,
+// levies and attendance still make sense, but it is switched off, hidden
+// from the member list, its QR code is replaced, and it stops counting for
+// billing. Refused while the member still has children registered, because
+// the children are attached to the member.
+router.post("/:id/move-to-visitors", async (req, res) => {
+  const member = await findOwnMember(req.params.id, req.user.churchId);
+  if (!member) return res.status(404).json({ error: "Member not found." });
+  if (member.movedToVisitorId) {
+    return res.status(400).json({ error: "This person has already been moved to visitors." });
+  }
+
+  const childCount = await Child.countDocuments({ parentMemberId: member.id, churchId: req.user.churchId });
+  if (childCount > 0) {
+    return res.status(400).json({
+      error: `${member.name} has ${childCount} ${childCount === 1 ? "child" : "children"} registered. Moving a parent to visitors isn't possible while their children are on the member list.`,
+    });
+  }
+
+  const now = new Date();
+  const when = now.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const userNote = String(req.body?.note || "").trim().slice(0, 500);
+  const notes = [userNote, `Moved from the member list on ${when}.`].filter(Boolean).join("\n");
+
+  const visitor = await Visitor.create({
+    name: member.name,
+    phone: member.phone || null,
+    email: member.email || null,
+    notes,
+    churchId: req.user.churchId,
+  });
+
+  member.active = false;
+  member.movedToVisitorId = visitor.id;
+  member.movedToVisitorAt = now;
+  member.qrToken = newQrToken();
+  await member.save();
+
+  res.json({
+    visitor: {
+      id: visitor.id,
+      name: visitor.name,
+      phone: visitor.phone,
+      email: visitor.email,
+      notes: visitor.notes,
+      status: visitor.status,
+      createdAt: visitor.createdAt,
+    },
+  });
 });
 
 router.post("/:id/regenerate-qr", async (req, res) => {

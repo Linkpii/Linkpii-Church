@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { formatDate, formatTime, telHref, whatsappHref } from "@/lib/utils";
 import EditMemberForm from "./EditMemberForm";
@@ -36,6 +37,12 @@ export default function MemberDetailPage({ params }: { params: Promise<{ id: str
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  // "Move to visitors": a confirmation panel with an optional note, so it
+  // can't be done by a stray click.
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [moveNote, setMoveNote] = useState("");
+  const [moveError, setMoveError] = useState<string | null>(null);
 
   async function load() {
     const [memberRes, qrRes, historyRes] = await Promise.all([
@@ -74,6 +81,18 @@ export default function MemberDetailPage({ params }: { params: Promise<{ id: str
     }
   }
 
+  async function moveToVisitors() {
+    setBusy(true);
+    setMoveError(null);
+    try {
+      await api.post(`/api/members/${id}/move-to-visitors`, { note: moveNote.trim() });
+      router.push("/admin/visitors");
+    } catch (err) {
+      setMoveError(err instanceof Error ? err.message : "Couldn't move this person. Please try again.");
+      setBusy(false);
+    }
+  }
+
   if (!member) return <p className="text-sm text-muted">Loading…</p>;
 
   return (
@@ -106,8 +125,50 @@ export default function MemberDetailPage({ params }: { params: Promise<{ id: str
           <button className={member.active ? "btn btn-danger" : "btn btn-secondary"} disabled={busy} onClick={toggleActive}>
             {member.active ? "Deactivate member" : "Reactivate"}
           </button>
+          <button className="btn btn-secondary" disabled={busy} onClick={() => setMoveOpen((v) => !v)} aria-expanded={moveOpen}>
+            Move to visitors
+          </button>
         </div>
       </div>
+
+      {moveOpen && (
+        <div className="card p-6 border-l-4 flex flex-col gap-3" style={{ borderLeftColor: "var(--primary)" }}>
+          <h2 className="font-semibold text-foreground">Move {member.name} to visitors?</h2>
+          <p className="text-sm text-muted">
+            {member.name.split(" ")[0]} will be taken off your member list and added to your Visitors list with the same
+            name and contact details. Their past attendance, tithes and levy records are kept. Their member QR code
+            stops working, and they no longer count towards your church size for billing. You can turn them into a
+            member again later from the Visitors page.
+          </p>
+          <label className="flex flex-col gap-1 text-sm text-muted">
+            Note for the visitors list (optional)
+            <textarea
+              value={moveNote}
+              onChange={(e) => setMoveNote(e.target.value)}
+              maxLength={500}
+              rows={2}
+              className="input"
+              placeholder="e.g. Moved to another church, still visits sometimes"
+            />
+          </label>
+          {moveError && <div className="text-sm text-danger bg-danger-soft rounded-lg px-3 py-2">{moveError}</div>}
+          <div className="flex gap-2 flex-wrap">
+            <button className="btn btn-primary" disabled={busy} onClick={moveToVisitors}>
+              {busy ? "Moving…" : "Yes, move to visitors"}
+            </button>
+            <button
+              className="btn btn-secondary"
+              disabled={busy}
+              onClick={() => {
+                setMoveOpen(false);
+                setMoveError(null);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="grid sm:grid-cols-2 gap-6">
         <div className="card p-6 flex flex-col items-center text-center">

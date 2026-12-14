@@ -51,6 +51,11 @@ const SORT_LABELS: Record<SortKey, string> = {
 // Child forms alike) — a filter here must offer exactly these, nothing more.
 const DEPARTMENTS = ["Youth", "Children", "Men", "Leader", "Women"];
 
+// How many people the list shows at first, and how many more each press of
+// "Load more" adds. Churches can have hundreds of people; this keeps the page
+// quick and short until someone asks for more.
+const PAGE_SIZE = 30;
+
 // Up to two letters for a row's avatar circle — first + last initial, or
 // the first two letters of a single-word name.
 function initials(name: string): string {
@@ -87,6 +92,11 @@ export default function MembersPage() {
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<SortKey>("name");
   const [departmentFilter, setDepartmentFilter] = useState("");
+  // How many rows are showing. Remembered per search/sort/filter combination:
+  // a new combination starts again at the first page.
+  const filterKey = `${query}|${sortBy}|${departmentFilter}`;
+  const [shown, setShown] = useState<{ key: string; count: number }>({ key: "", count: PAGE_SIZE });
+  const visibleCount = shown.key === filterKey ? shown.count : PAGE_SIZE;
 
   async function load() {
     const [activeRes, inactiveRes, activeChildrenRes, inactiveChildrenRes] = await Promise.all([
@@ -204,6 +214,9 @@ export default function MembersPage() {
   const totalPeople = totalMembers + totalChildren;
   const showChildChart = activeChildren.length > 0;
 
+  const visibleRows = filteredSortedRows ? filteredSortedRows.slice(0, visibleCount) : null;
+  const remaining = filteredSortedRows ? Math.max(0, filteredSortedRows.length - visibleCount) : 0;
+
   let emptyMessage = "No members yet — add your first one above.";
   if (query && departmentFilter) emptyMessage = "No members or children match your search in that department.";
   else if (query) emptyMessage = "No members or children match your search.";
@@ -303,7 +316,7 @@ export default function MembersPage() {
         <div className="divide-y divide-border">
           {filteredSortedRows === null && <p className="p-5 text-sm text-muted">Loading…</p>}
           {filteredSortedRows?.length === 0 && <p className="p-5 text-sm text-muted">{emptyMessage}</p>}
-          {filteredSortedRows?.map((row) =>
+          {visibleRows?.map((row) =>
             row.kind === "member" ? (
               <div
                 key={`m-${row.member.id}`}
@@ -397,6 +410,24 @@ export default function MembersPage() {
             )
           )}
         </div>
+
+        {filteredSortedRows !== null && filteredSortedRows.length > 0 && (
+          <div className="flex flex-col items-center gap-2 border-t border-border px-5 py-4">
+            <p className="text-xs text-muted" aria-live="polite">
+              Showing {Math.min(visibleCount, filteredSortedRows.length).toLocaleString()} of{" "}
+              {filteredSortedRows.length.toLocaleString()}
+            </p>
+            {remaining > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShown({ key: filterKey, count: visibleCount + PAGE_SIZE })}
+              >
+                Load more ({Math.min(PAGE_SIZE, remaining)} more)
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {(inactive.length > 0 || inactiveChildren.length > 0) && (

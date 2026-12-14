@@ -104,7 +104,7 @@ router.get("/churches/:id", async (req, res) => {
     await Promise.all([
       serializeChurch(church),
       Invoice.find({ churchId: church.id }).sort({ createdAt: -1 }).limit(500),
-      Member.countDocuments({ churchId: church.id }),
+      Member.countDocuments({ churchId: church.id, movedToVisitorId: null }),
       Member.countDocuments({ churchId: church.id, active: true }),
       Child.countDocuments({ churchId: church.id }),
       Child.countDocuments({ churchId: church.id, active: true }),

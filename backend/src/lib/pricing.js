@@ -51,7 +51,8 @@ function priceForCount(count) {
 // reflects the church as it is on the day it pays.
 async function countChurchMembers(churchId) {
   const [members, children] = await Promise.all([
-    Member.countDocuments({ churchId }),
+    // People moved to the visitors list are no longer members, so they are not billed for.
+    Member.countDocuments({ churchId, movedToVisitorId: null }),
     Child.countDocuments({ churchId }),
   ]);
   return members + children;
