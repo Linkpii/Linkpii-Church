@@ -21,6 +21,7 @@ const platformRoutes = require("./routes/platform");
 const titheRoutes = require("./routes/tithes");
 const assetRoutes = require("./routes/assets");
 const levyRoutes = require("./routes/levies");
+const withdrawalRoutes = require("./routes/withdrawals");
 const visitorRoutes = require("./routes/visitors");
 const billingRoutes = require("./routes/billing");
 const visitRoutes = require("./routes/visits");
@@ -106,6 +107,7 @@ app.get("/health", (req, res) =>
       "site-visit-counter",
       "offline-checkin-sync",
       "member-count-tiered-pricing",
+      "tithe-and-levy-withdrawals",
     ],
   })
 );
@@ -157,6 +159,7 @@ app.use("/api/platform", platformRoutes);
 app.use("/api/tithes", titheRoutes);
 app.use("/api/assets", assetRoutes);
 app.use("/api/levies", levyRoutes);
+app.use("/api/withdrawals", withdrawalRoutes);
 app.use("/api/visitors", visitorRoutes);
 
 // Unknown API paths answer with JSON, never with a web page.

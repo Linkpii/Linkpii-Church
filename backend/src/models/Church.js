@@ -38,6 +38,11 @@ const churchSchema = new mongoose.Schema({
   paymentNote: { type: String, default: null, trim: true },
   paymentUpdatedAt: { type: Date, default: null },
 
+  // How many different services a visitor must have attended before an
+  // usher can move them to the member list. The church admin sets it in
+  // Settings (0 = no waiting). An admin can still move someone sooner.
+  visitorMinServices: { type: Number, default: 4, min: 0, max: 52 },
+
   active: { type: Boolean, default: true },
   createdAt: { type: Date, default: Date.now },
 });

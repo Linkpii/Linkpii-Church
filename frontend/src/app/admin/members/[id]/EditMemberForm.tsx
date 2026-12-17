@@ -118,7 +118,7 @@ export default function EditMemberForm({ member, onSaved }: { member: Member; on
             </select>
           </div>
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-foreground">Where they stay</label>
+            <label className="text-sm font-medium text-foreground">Where do you stay?</label>
             <input name="address" defaultValue={member.address ?? ""} className="input" />
           </div>
           <div className="flex flex-col gap-1.5">

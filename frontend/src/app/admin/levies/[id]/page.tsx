@@ -4,6 +4,7 @@ import { use, useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { formatDate, formatMoney, todayIso } from "@/lib/utils";
 import { StatTile } from "@/components/charts/StatTile";
+import WithdrawalsPanel from "@/components/WithdrawalsPanel";
 
 type Levy = {
   id: string;
@@ -189,6 +190,14 @@ export default function LevyDetailPage({ params }: { params: Promise<{ id: strin
         <StatTile label="Per member" value={formatMoney(levy.amountPerMember)} />
         <StatTile label="Fully paid" value={`${fullyPaidCount} of ${progress.length}`} />
       </div>
+
+      {/* Admins only (renders nothing for an usher). Reloads when payments change. */}
+      <WithdrawalsPanel
+        source="levy"
+        levyId={levy.id}
+        poolName={levy.name}
+        refreshKey={Math.round(totalCollected * 100)}
+      />
 
       <div className="card p-6">
         <h2 className="font-semibold text-foreground mb-4">Member progress</h2>

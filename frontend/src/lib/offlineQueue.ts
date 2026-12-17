@@ -25,10 +25,27 @@ const BATCH = 100;
 const SEND_TIMEOUT_MS = 10000;
 const SYNC_TIMEOUT_MS = 30000;
 
+type ProfileKey =
+  | "gender"
+  | "maritalStatus"
+  | "jobStatus"
+  | "department"
+  | "address"
+  | "emergencyContactName"
+  | "emergencyContactPhone"
+  | "numberOfChildren";
+
 export type QueuedAction =
   | { kind: "scan"; token: string }
   | { kind: "manual"; memberId?: string; childId?: string }
-  | { kind: "visitor"; name: string; phone: string };
+  | ({
+      kind: "visitor";
+      name: string;
+      phone: string;
+      // Optional extras from the walk-in form (email, notes, gender, address…).
+      email?: string;
+      notes?: string;
+    } & Partial<Record<ProfileKey, string>>);
 
 export type QueuedItem = {
   clientId: string;

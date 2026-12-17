@@ -11,6 +11,7 @@ type ChurchSettings = {
   latitude: number | null;
   longitude: number | null;
   radiusMeters: number;
+  visitorMinServices?: number;
 };
 
 export default function SettingsPage() {
@@ -102,6 +103,7 @@ export default function SettingsPage() {
         latitude: latitude === "" ? null : Number(latitude),
         longitude: longitude === "" ? null : Number(longitude),
         radiusMeters: Number(form.get("radiusMeters") || 200),
+        visitorMinServices: Number(form.get("visitorMinServices") ?? 4),
       });
       setChurch(res.church);
       setSuccess(true);
@@ -187,6 +189,28 @@ export default function SettingsPage() {
             placeholder="024 123 4567"
           />
           <p className="text-xs text-muted">So Linkpii Church Management can reach your church directly if we ever need to.</p>
+        </div>
+
+        <div className="border-t border-border pt-4 flex flex-col gap-1.5">
+          <label htmlFor="visitorMinServices" className="text-sm font-medium text-foreground">
+            Services a visitor attends before becoming a member
+          </label>
+          <input
+            id="visitorMinServices"
+            name="visitorMinServices"
+            type="number"
+            min="0"
+            max="52"
+            step="1"
+            required
+            defaultValue={church.visitorMinServices ?? 4}
+            className="input max-w-[10rem]"
+          />
+          <p className="text-xs text-muted">
+            A visitor needs to attend this many different services before an usher can move them to your member list
+            (visits are counted from their check-ins, matched by phone number). As church admin you can still move
+            someone sooner. Enter 0 for no waiting. The usual choice is 4.
+          </p>
         </div>
 
         <div className="border-t border-border pt-4 flex flex-col gap-2">

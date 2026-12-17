@@ -4,6 +4,7 @@ const Member = require("../models/Member");
 const { requireAuth } = require("../middleware/auth");
 const { requireActiveBillingForWrites } = require("../middleware/billingAccess");
 const { todayIso } = require("../lib/utils");
+const { toCents, wouldOverdraw } = require("../lib/withdrawals");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -26,6 +27,14 @@ function serialize(t) {
     note: t.note,
     createdAt: t.createdAt,
   };
+}
+
+
+// Money already withdrawn must stay covered by what was collected: refuse a
+// change that would leave the pool short (reverse a withdrawal first).
+function overdrawMessage(b) {
+  const m = (n) => `GH₵${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `Can't do that — ${m(b.withdrawn)} of the ${m(b.collected)} collected has already been withdrawn. Reverse a withdrawal first.`;
 }
 
 // Fetches a tithe record but ONLY if it belongs to the caller's church —
@@ -83,6 +92,9 @@ router.patch("/:id", async (req, res) => {
     if (!Number.isFinite(amount) || amount <= 0) {
       return res.status(400).json({ error: "Amount must be a positive number." });
     }
+    const lowered = toCents(record.amount) - toCents(amount);
+    const short = await wouldOverdraw(req.user.churchId, "tithe", null, lowered);
+    if (short) return res.status(409).json({ error: overdrawMessage(short) });
     update.amount = amount;
   }
   if (req.body?.date !== undefined) {
@@ -101,6 +113,8 @@ router.patch("/:id", async (req, res) => {
 router.delete("/:id", async (req, res) => {
   const record = await findOwnTithe(req.params.id, req.user.churchId);
   if (!record) return res.status(404).json({ error: "Tithe record not found." });
+  const short = await wouldOverdraw(req.user.churchId, "tithe", null, toCents(record.amount));
+  if (short) return res.status(409).json({ error: overdrawMessage(short) });
   await TitheRecord.findByIdAndDelete(req.params.id);
   res.json({ ok: true });
 });

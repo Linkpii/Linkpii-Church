@@ -5,7 +5,9 @@ const LevyContribution = require("../models/LevyContribution");
 const Member = require("../models/Member");
 const { requireAuth } = require("../middleware/auth");
 const { requireActiveBillingForWrites } = require("../middleware/billingAccess");
+const Withdrawal = require("../models/Withdrawal");
 const { todayIso } = require("../lib/utils");
+const { toCents, wouldOverdraw } = require("../lib/withdrawals");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -13,6 +15,13 @@ router.use(requireAuth);
 // church's one-week trial has passed with no active payment — reads
 // still work.
 router.use(requireActiveBillingForWrites);
+
+// Money already withdrawn must stay covered by what was collected: refuse a
+// change that would leave the pool short (reverse a withdrawal first).
+function overdrawMessage(b) {
+  const m = (n) => `GH₵${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `Can't do that — ${m(b.withdrawn)} of the ${m(b.collected)} collected has already been withdrawn. Reverse a withdrawal first.`;
+}
 
 function serializeLevy(l) {
   return {
@@ -176,6 +185,12 @@ router.patch("/:id", async (req, res) => {
 router.delete("/:id", async (req, res) => {
   const levy = await findOwnLevy(req.params.id, req.user.churchId);
   if (!levy) return res.status(404).json({ error: "Levy not found." });
+  // A levy that money has been taken from keeps its history: close it instead.
+  if (await Withdrawal.exists({ churchId: req.user.churchId, levyId: levy.id })) {
+    return res.status(409).json({
+      error: "This levy has withdrawals on record, so it can't be deleted. Close it instead to keep the history.",
+    });
+  }
   await LevyContribution.deleteMany({ levyId: levy.id });
   await Levy.findByIdAndDelete(req.params.id);
   res.json({ ok: true });
@@ -223,6 +238,9 @@ router.patch("/:id/contributions/:contributionId", async (req, res) => {
     if (!Number.isFinite(amount) || amount <= 0) {
       return res.status(400).json({ error: "Amount must be a positive number." });
     }
+    const lowered = toCents(contribution.amount) - toCents(amount);
+    const short = await wouldOverdraw(req.user.churchId, "levy", contribution.levyId, lowered);
+    if (short) return res.status(409).json({ error: overdrawMessage(short) });
     update.amount = amount;
   }
   if (req.body?.date !== undefined) {
@@ -244,6 +262,8 @@ router.patch("/:id/contributions/:contributionId", async (req, res) => {
 router.delete("/:id/contributions/:contributionId", async (req, res) => {
   const contribution = await findOwnContribution(req.params.id, req.params.contributionId, req.user.churchId);
   if (!contribution) return res.status(404).json({ error: "Contribution not found." });
+  const short = await wouldOverdraw(req.user.churchId, "levy", contribution.levyId, toCents(contribution.amount));
+  if (short) return res.status(409).json({ error: overdrawMessage(short) });
   await LevyContribution.findByIdAndDelete(req.params.contributionId);
   res.json({ ok: true });
 });

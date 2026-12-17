@@ -109,7 +109,7 @@ export default function AddMemberForm({ onAdded }: { onAdded?: () => void }) {
             </select>
           </div>
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-foreground">Where they stay</label>
+            <label className="text-sm font-medium text-foreground">Where do you stay?</label>
             <input name="address" className="input" placeholder="e.g. East Legon" />
           </div>
           <div className="flex flex-col gap-1.5">

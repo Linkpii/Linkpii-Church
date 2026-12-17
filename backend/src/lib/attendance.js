@@ -3,6 +3,8 @@ const Child = require("../models/Child");
 const Service = require("../models/Service");
 const Attendance = require("../models/Attendance");
 const Church = require("../models/Church");
+const Visitor = require("../models/Visitor");
+const { PROFILE_KEYS, readOptionalFields } = require("./profileFields");
 const { distanceMeters } = require("./geo");
 const { signVenueToken, verifyVenueToken } = require("../middleware/auth");
 
@@ -160,7 +162,11 @@ async function checkInPersonManually({ memberId, childId, serviceId }, churchId,
 // (re)sending a walk-in it may already have sent. A clientId already on file
 // for this church means "already saved" — the call returns without adding a
 // second visitor row.
-async function checkInVisitor(serviceId, visitorName, visitorPhone, churchId, checkedInBy, extra = {}) {
+//
+// `details` (optional): { email, notes, ...profile fields } the usher filled in
+// on the walk-in form. When given, the person is also kept on the church's
+// Visitors list (see saveWalkInToVisitorList) so the details aren't lost.
+async function checkInVisitor(serviceId, visitorName, visitorPhone, churchId, checkedInBy, extra = {}, details = null) {
   const service = await Service.findById(serviceId).catch(() => null);
   if (!service || String(service.churchId) !== String(churchId)) {
     throw Object.assign(new Error("Service not found."), { status: 404 });
@@ -183,7 +189,61 @@ async function checkInVisitor(serviceId, visitorName, visitorPhone, churchId, ch
     if (err.code === 11000 && extra.clientId) return { alreadyIn: true };
     throw err;
   }
+  if (details) {
+    // The check-in itself is already saved; never fail it over the list entry.
+    try {
+      await saveWalkInToVisitorList(churchId, visitorName, visitorPhone, details);
+    } catch (err) {
+      console.error("saving walk-in to the visitor list failed:", err);
+    }
+  }
   return { alreadyIn: false };
+}
+
+// Puts a walk-in on the Visitors list (or adds to the entry they already
+// have), so what the usher typed — email, notes, gender, address and so on —
+// is kept and counts toward the "services attended" rule. Someone is "the same
+// person" if their phone matches (last 8 digits) or, with no phone on either
+// side, their name matches. An existing entry is only ever FILLED IN: details
+// already on file are never overwritten by a walk-in form. Someone already
+// converted to a member is left alone.
+async function saveWalkInToVisitorList(churchId, name, phone, details) {
+  const list = await Visitor.find({ churchId });
+  const lowerName = String(name).trim().toLowerCase();
+  const existing = list.find((v) =>
+    phone ? v.phone && phonesMatch(phone, v.phone) : !v.phone && v.name.trim().toLowerCase() === lowerName
+  );
+  if (existing) {
+    if (existing.status !== "visiting") return existing;
+    let changed = false;
+    for (const key of ["email", "notes", ...PROFILE_KEYS]) {
+      const incoming = details[key];
+      const blank = existing[key] === null || existing[key] === undefined || existing[key] === "";
+      if (blank && incoming !== null && incoming !== undefined && incoming !== "") {
+        existing[key] = incoming;
+        changed = true;
+      }
+    }
+    if (!existing.phone && phone) {
+      existing.phone = phone;
+      changed = true;
+    }
+    if (changed) await existing.save();
+    return existing;
+  }
+  const doc = { churchId, name, phone: phone || null, email: details.email || null, notes: details.notes || null };
+  for (const key of PROFILE_KEYS) doc[key] = details[key] ?? null;
+  return Visitor.create(doc);
+}
+
+// Reads the extra walk-in fields from a request body / queued action.
+// Returns [details, errors]; empty values become null.
+function readWalkInDetails(body) {
+  const [profile, errors] = readOptionalFields(body);
+  const email = String(body?.email || "").trim().slice(0, 200);
+  if (email && !/^\S+@\S+\.\S+$/.test(email)) errors.push("Enter a valid email address.");
+  const notes = String(body?.notes || "").trim().slice(0, 1000);
+  return [{ ...profile, email: email || null, notes: notes || null }, errors];
 }
 
 // --- Check-ins an usher's device saved while offline, sent later ---------
@@ -255,10 +315,18 @@ async function syncQueuedCheckIn(item, churchId, checkedInBy) {
     const name = String(action.name || "").trim().slice(0, 120);
     if (!name) return fail("invalid_request");
     const phone = String(action.phone || "").trim().slice(0, 40);
-    const r = await checkInVisitor(service.id, name, phone, churchId, checkedInBy, {
-      clientId,
-      checkedInAt: when.at,
-    });
+    // A queued walk-in with bad optional details still gets checked in; the
+    // bad details are simply dropped rather than losing the attendance.
+    const [details, detailErrors] = readWalkInDetails(action);
+    const r = await checkInVisitor(
+      service.id,
+      name,
+      phone,
+      churchId,
+      checkedInBy,
+      { clientId, checkedInAt: when.at },
+      detailErrors.length ? readWalkInDetails({ email: "", notes: action.notes })[0] : details
+    );
     return done(r, name);
   }
 
@@ -411,6 +479,7 @@ module.exports = {
   checkInByToken,
   checkInPersonManually,
   checkInVisitor,
+  readWalkInDetails,
   syncQueuedCheckIn,
   checkInVisitorAtVenue,
   verifyVenueMember,

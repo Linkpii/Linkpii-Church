@@ -36,7 +36,27 @@ type ChildRow = {
   createdAt: string;
 };
 
-type ListRow = { kind: "member"; member: Member } | { kind: "child"; child: ChildRow };
+// Someone on the Visitors list who has not been made a member yet. Shown here,
+// clearly marked, so this page is the whole picture of who the church knows.
+type VisitorRow = {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  department?: string | null;
+  gender?: string | null;
+  createdAt: string;
+  servicesAttended: number;
+  requiredServices: number;
+  eligible: boolean;
+};
+
+type ListRow =
+  | { kind: "member"; member: Member }
+  | { kind: "child"; child: ChildRow }
+  | { kind: "visitor"; visitor: VisitorRow };
+
+type TypeFilter = "all" | "member" | "child" | "visitor";
 
 type SortKey = "name" | "newest" | "oldest" | "department";
 
@@ -71,12 +91,12 @@ function initials(name: string): string {
 // glance.
 // Hidden below the `sm` breakpoint — on a narrow phone it only crowds out
 // the name/badge text, which matters more than the decoration there.
-function Avatar({ name, kind }: { name: string; kind: "member" | "child" }) {
+function Avatar({ name, kind }: { name: string; kind: "member" | "child" | "visitor" }) {
+  const tone =
+    kind === "member" ? "bg-primary-soft text-primary" : kind === "visitor" ? "bg-warning-soft text-warning" : "bg-border text-muted";
   return (
     <div
-      className={`hidden sm:flex w-10 h-10 rounded-full items-center justify-center text-sm font-semibold shrink-0 ${
-        kind === "member" ? "bg-primary-soft text-primary" : "bg-border text-muted"
-      }`}
+      className={`hidden sm:flex w-10 h-10 rounded-full items-center justify-center text-sm font-semibold shrink-0 ${tone}`}
       aria-hidden="true"
     >
       {initials(name)}
@@ -89,22 +109,26 @@ export default function MembersPage() {
   const [inactive, setInactive] = useState<Member[]>([]);
   const [activeChildren, setActiveChildren] = useState<ChildRow[]>([]);
   const [inactiveChildren, setInactiveChildren] = useState<ChildRow[]>([]);
+  const [visitors, setVisitors] = useState<VisitorRow[]>([]);
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<SortKey>("name");
   const [departmentFilter, setDepartmentFilter] = useState("");
   // How many rows are showing. Remembered per search/sort/filter combination:
   // a new combination starts again at the first page.
-  const filterKey = `${query}|${sortBy}|${departmentFilter}`;
+  const filterKey = `${query}|${sortBy}|${departmentFilter}|${typeFilter}`;
   const [shown, setShown] = useState<{ key: string; count: number }>({ key: "", count: PAGE_SIZE });
   const visibleCount = shown.key === filterKey ? shown.count : PAGE_SIZE;
 
   async function load() {
-    const [activeRes, inactiveRes, activeChildrenRes, inactiveChildrenRes] = await Promise.all([
+    const [activeRes, inactiveRes, activeChildrenRes, inactiveChildrenRes, visitorsRes] = await Promise.all([
       api.get<{ members: Member[] }>("/api/members?active=true"),
       api.get<{ members: Member[] }>("/api/members?active=false"),
       api.get<{ children: ChildRow[] }>("/api/children?active=true"),
       api.get<{ children: ChildRow[] }>("/api/children?active=false"),
+      api.get<{ visitors: VisitorRow[] }>("/api/visitors?status=visiting"),
     ]);
+    setVisitors(visitorsRes.visitors);
     setActive(activeRes.members);
     setInactive(inactiveRes.members);
     setActiveChildren(activeChildrenRes.children);
@@ -119,7 +143,7 @@ export default function MembersPage() {
     if (!active) return null;
     const q = query.trim().toLowerCase();
 
-    const memberRows: ListRow[] = active
+    const memberRows: ListRow[] = (typeFilter === "all" || typeFilter === "member" ? active : [])
       .filter(
         (m) =>
           !q ||
@@ -129,7 +153,7 @@ export default function MembersPage() {
       )
       .map((member) => ({ kind: "member" as const, member }));
 
-    const childRows: ListRow[] = activeChildren
+    const childRows: ListRow[] = (typeFilter === "all" || typeFilter === "child" ? activeChildren : [])
       .filter(
         (c) =>
           !q ||
@@ -139,14 +163,31 @@ export default function MembersPage() {
       )
       .map((child) => ({ kind: "child" as const, child }));
 
-    const nameOf = (r: ListRow) => (r.kind === "member" ? r.member.name : r.child.name);
-    const createdAtOf = (r: ListRow) => (r.kind === "member" ? r.member.createdAt : r.child.createdAt);
+    const visitorRows: ListRow[] = (typeFilter === "all" || typeFilter === "visitor" ? visitors : [])
+      .filter(
+        (v) =>
+          !q ||
+          v.name.toLowerCase().includes(q) ||
+          (v.phone || "").toLowerCase().includes(q) ||
+          (v.email || "").toLowerCase().includes(q)
+      )
+      .map((visitor) => ({ kind: "visitor" as const, visitor }));
+
+    const nameOf = (r: ListRow) => (r.kind === "member" ? r.member.name : r.kind === "child" ? r.child.name : r.visitor.name);
+    const createdAtOf = (r: ListRow) =>
+      r.kind === "member" ? r.member.createdAt : r.kind === "child" ? r.child.createdAt : r.visitor.createdAt;
     // A child can now have their own department too — fall back to the same
     // "no department" bucket a department-less member already falls into
     // only when the child's own field is unset.
-    const departmentOf = (r: ListRow) => (r.kind === "member" ? r.member.department : r.child.department);
+    // A visitor may have a department too (from the visitor form).
+    const departmentOf = (r: ListRow) =>
+      r.kind === "member"
+        ? r.member.department
+        : r.kind === "child"
+          ? r.child.department
+          : r.visitor.department || null;
 
-    let rows = [...memberRows, ...childRows];
+    let rows = [...memberRows, ...childRows, ...visitorRows];
     if (departmentFilter) {
       rows = rows.filter((r) => departmentOf(r) === departmentFilter);
     }
@@ -165,7 +206,7 @@ export default function MembersPage() {
       }
     });
     return rows;
-  }, [active, activeChildren, query, sortBy, departmentFilter]);
+  }, [active, activeChildren, visitors, query, sortBy, departmentFilter, typeFilter]);
 
   const departmentChartData = useMemo(() => {
     if (!active) return [];
@@ -217,10 +258,26 @@ export default function MembersPage() {
   const visibleRows = filteredSortedRows ? filteredSortedRows.slice(0, visibleCount) : null;
   const remaining = filteredSortedRows ? Math.max(0, filteredSortedRows.length - visibleCount) : 0;
 
+  const typeCounts: Record<TypeFilter, number> = {
+    all: (active?.length ?? 0) + activeChildren.length + visitors.length,
+    member: active?.length ?? 0,
+    child: activeChildren.length,
+    visitor: visitors.length,
+  };
+  const TYPE_TABS: { key: TypeFilter; label: string }[] = [
+    { key: "all", label: "Everyone" },
+    { key: "member", label: "Members" },
+    { key: "child", label: "Children" },
+    { key: "visitor", label: "Visitors" },
+  ];
+  const typeWord = typeFilter === "member" ? "members" : typeFilter === "child" ? "children" : typeFilter === "visitor" ? "visitors" : "people";
+
   let emptyMessage = "No members yet — add your first one above.";
-  if (query && departmentFilter) emptyMessage = "No members or children match your search in that department.";
-  else if (query) emptyMessage = "No members or children match your search.";
-  else if (departmentFilter) emptyMessage = "No members or children in that department yet.";
+  if (typeFilter === "visitor" && !query && !departmentFilter) emptyMessage = "No visitors on your list right now.";
+  else if (typeFilter === "child" && !query && !departmentFilter) emptyMessage = "No children registered yet.";
+  else if (query && departmentFilter) emptyMessage = `No ${typeWord} match your search in that department.`;
+  else if (query) emptyMessage = `No ${typeWord} match your search.`;
+  else if (departmentFilter) emptyMessage = `No ${typeWord} in that department yet.`;
 
   return (
     <div className="flex flex-col gap-8">
@@ -229,17 +286,19 @@ export default function MembersPage() {
         <p className="text-muted text-sm mt-1">Everyone registered at your church.</p>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
         <div className="card p-5 border-l-4" style={{ borderLeftColor: "var(--primary)" }}>
           <p className="text-sm text-muted">Total people</p>
           <p className="text-3xl font-semibold text-foreground mt-1">{active === null ? "…" : totalPeople.toLocaleString()}</p>
           <p className="text-xs text-muted mt-1">
             {active === null ? "…" : totalMembers.toLocaleString()} members · {totalChildren.toLocaleString()} children
           </p>
+          <p className="text-xs text-muted">Visitors are counted separately.</p>
         </div>
         <StatTile label="Total members" value={active === null ? "…" : totalMembers.toLocaleString()} />
         <StatTile label="Active" value={active === null ? "…" : active.length.toLocaleString()} />
         <StatTile label="Inactive" value={inactive.length.toLocaleString()} />
+        <StatTile label="Visitors" value={visitors.length.toLocaleString()} />
       </div>
 
       {((active !== null && active.length > 0) || showChildChart) && (
@@ -276,6 +335,21 @@ export default function MembersPage() {
       <MemberImport onImported={load} />
 
       <div className="card overflow-hidden">
+        <div className="flex gap-2 flex-wrap px-5 pt-4" role="group" aria-label="Show">
+          {TYPE_TABS.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              aria-pressed={typeFilter === t.key}
+              onClick={() => setTypeFilter(t.key)}
+              className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                typeFilter === t.key ? "bg-primary text-on-primary" : "bg-border/40 text-muted hover:text-foreground"
+              }`}
+            >
+              {t.label} <span className="opacity-80">({typeCounts[t.key].toLocaleString()})</span>
+            </button>
+          ))}
+        </div>
         <div className="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between flex-wrap p-5 border-b border-border">
           <input
             type="search"
@@ -317,7 +391,57 @@ export default function MembersPage() {
           {filteredSortedRows === null && <p className="p-5 text-sm text-muted">Loading…</p>}
           {filteredSortedRows?.length === 0 && <p className="p-5 text-sm text-muted">{emptyMessage}</p>}
           {visibleRows?.map((row) =>
-            row.kind === "member" ? (
+            row.kind === "visitor" ? (
+              <div
+                key={`v-${row.visitor.id}`}
+                className="flex items-center justify-between gap-3 px-5 py-4 hover:bg-primary-soft/40 transition-colors"
+              >
+                <Link href="/admin/visitors" className="min-w-0 flex-1 flex items-center gap-3">
+                  <Avatar name={row.visitor.name} kind="visitor" />
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground truncate">
+                      {row.visitor.name} <span className="badge badge-warning">Visitor</span>
+                    </p>
+                    <p className="text-xs text-muted truncate">
+                      {[row.visitor.phone || row.visitor.email || "No contact info", row.visitor.gender, row.visitor.department]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      {" · "}
+                      {row.visitor.eligible
+                        ? "Ready to become a member"
+                        : `${row.visitor.servicesAttended} of ${row.visitor.requiredServices} services`}
+                    </p>
+                  </div>
+                </Link>
+                <div className="flex items-center gap-2 shrink-0">
+                  {row.visitor.phone && (
+                    <>
+                      <a
+                        href={telHref(row.visitor.phone)}
+                        onClick={(e) => e.stopPropagation()}
+                        className="btn btn-secondary !px-2.5 !py-1.5 text-xs"
+                        title={`Call ${row.visitor.name}`}
+                      >
+                        📞
+                      </a>
+                      <a
+                        href={whatsappHref(row.visitor.phone)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="btn btn-secondary !px-2.5 !py-1.5 text-xs"
+                        title={`WhatsApp ${row.visitor.name}`}
+                      >
+                        💬
+                      </a>
+                    </>
+                  )}
+                  <Link href="/admin/visitors" className="text-xs font-semibold text-primary whitespace-nowrap">
+                    Visitors →
+                  </Link>
+                </div>
+              </div>
+            ) : row.kind === "member" ? (
               <div
                 key={`m-${row.member.id}`}
                 className="flex items-center justify-between gap-3 px-5 py-4 hover:bg-primary-soft/40 transition-colors"

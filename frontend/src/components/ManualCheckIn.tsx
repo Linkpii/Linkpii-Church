@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import ProfileDetailsFields, { readProfileDetails } from "@/components/ProfileDetailsFields";
 import { useAuth } from "@/lib/auth-context";
 import { submitCheckIn, isNetworkError } from "@/lib/offlineQueue";
 
@@ -156,6 +157,7 @@ export default function ManualCheckIn({ serviceId }: { serviceId: string }) {
               setErrorMessage(null);
               setShowVisitor(false);
             }}
+            onCancel={() => setShowVisitor(false)}
           />
         )}
       </div>
@@ -166,31 +168,39 @@ export default function ManualCheckIn({ serviceId }: { serviceId: string }) {
 function VisitorForm({
   serviceId,
   onDone,
+  onCancel,
 }: {
   serviceId: string;
   onDone: (msg: string) => void;
+  onCancel: () => void;
 }) {
   const { user } = useAuth();
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function submit() {
-    if (!name.trim()) return;
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const visitorName = String(form.get("name") || "").trim();
+    if (!visitorName) return;
+    const phone = String(form.get("phone") || "").trim();
+    const extras = {
+      email: String(form.get("email") || "").trim(),
+      notes: String(form.get("notes") || "").trim(),
+      ...readProfileDetails(form),
+    };
     setPending(true);
     setError(null);
     try {
-      const visitorName = name.trim();
       const outcome = await submitCheckIn<unknown>({
         userId: user?.id,
         serviceId,
-        action: { kind: "visitor", name: visitorName, phone: phone.trim() },
+        action: { kind: "visitor", name: visitorName, phone, ...extras },
         label: `Visitor ${visitorName}`,
         // The same id goes with the saved copy, so if this request reached the
         // server but the reply was lost, the retry can't add them twice.
         send: ({ clientId, signal }) =>
-          api.post("/api/attendance/visitor", { serviceId, name: visitorName, phone, clientId }, { signal }),
+          api.post("/api/attendance/visitor", { serviceId, name: visitorName, phone, ...extras, clientId }, { signal }),
       });
       if (outcome.queued) {
         onDone(`${visitorName} saved on this device — will be sent when you're back online.`);
@@ -199,21 +209,41 @@ function VisitorForm({
       } else {
         onDone(`${visitorName} checked in as a visitor ✓`);
       }
-    } catch {
-      setError("Couldn't add them — please try again.");
+    } catch (err) {
+      // A 400 means one of the details was not valid (e.g. a bad email) — say which.
+      setError(err instanceof ApiError && err.status === 400 ? err.message : "Couldn't add them — please try again.");
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <div className="flex flex-col gap-2 mt-2">
-      <input className="input" placeholder="Visitor name" value={name} onChange={(e) => setName(e.target.value)} />
-      <input className="input" placeholder="Phone (optional)" value={phone} onChange={(e) => setPhone(e.target.value)} />
+    <form onSubmit={submit} className="flex flex-col gap-3 mt-2">
+      <div className="flex flex-col gap-1.5">
+        <label className="text-sm font-medium text-foreground">Visitor name</label>
+        <input name="name" required className="input" placeholder="Kwame Visitor" />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label className="text-sm font-medium text-foreground">Phone</label>
+        <input name="phone" className="input" placeholder="024 000 0000" />
+        <p className="text-xs text-muted">With a phone number, their visits are counted toward becoming a member.</p>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label className="text-sm font-medium text-foreground">Email (optional)</label>
+        <input name="email" type="email" className="input" placeholder="kwame@email.com" />
+      </div>
+      <ProfileDetailsFields compact />
+      <div className="flex flex-col gap-1.5">
+        <label className="text-sm font-medium text-foreground">Notes (optional)</label>
+        <input name="notes" className="input" placeholder="How they heard about us, who invited them…" />
+      </div>
       {error && <p className="text-sm text-danger">{error}</p>}
-      <button className="btn btn-primary" disabled={pending || !name.trim()} onClick={submit}>
+      <button type="submit" className="btn btn-primary" disabled={pending}>
         {pending ? "Adding…" : "Check in visitor"}
       </button>
-    </div>
+      <button type="button" className="text-sm font-medium text-muted hover:text-foreground self-start" onClick={onCancel}>
+        Cancel
+      </button>
+    </form>
   );
 }

@@ -403,6 +403,14 @@ router.post("/:id/move-to-visitors", async (req, res) => {
     phone: member.phone || null,
     email: member.email || null,
     notes,
+    gender: member.gender || null,
+    maritalStatus: member.maritalStatus || null,
+    jobStatus: member.jobStatus || null,
+    department: member.department || null,
+    emergencyContactName: member.emergencyContactName || null,
+    emergencyContactPhone: member.emergencyContactPhone || null,
+    address: member.address || null,
+    numberOfChildren: member.numberOfChildren ?? null,
     churchId: req.user.churchId,
   });
 

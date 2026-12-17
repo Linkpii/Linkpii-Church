@@ -11,6 +11,7 @@ const {
   checkInByToken,
   checkInPersonManually,
   checkInVisitor,
+  readWalkInDetails,
   syncQueuedCheckIn,
   checkInVisitorAtVenue,
   verifyVenueMember,
@@ -189,6 +190,8 @@ router.post("/attendance/visitor", async (req, res) => {
   // Optional: the device's own id for this walk-in, so a retry after a lost
   // reply never adds the same visitor twice (see Attendance.clientId).
   const clientId = /^[A-Za-z0-9-]{8,64}$/.test(String(req.body?.clientId || "")) ? String(req.body.clientId) : null;
+  const [details, detailErrors] = readWalkInDetails(req.body);
+  if (detailErrors.length) return res.status(400).json({ error: detailErrors[0] });
   try {
     await checkInVisitor(
       serviceId,
@@ -196,7 +199,8 @@ router.post("/attendance/visitor", async (req, res) => {
       phone || "",
       req.user.churchId,
       { id: req.user.id, name: req.user.name },
-      clientId ? { clientId } : {}
+      clientId ? { clientId } : {},
+      details
     );
   } catch (err) {
     if (err.status === 404) return res.status(404).json({ error: "Service not found." });

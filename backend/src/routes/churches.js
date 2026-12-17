@@ -294,6 +294,7 @@ function serializeSettings(c) {
     latitude: c.latitude,
     longitude: c.longitude,
     radiusMeters: c.radiusMeters,
+    visitorMinServices: Number.isInteger(c.visitorMinServices) ? c.visitorMinServices : 4,
   };
 }
 
@@ -322,9 +323,20 @@ router.patch("/church/settings", requireAuth, requireAdmin, async (req, res) => 
   if (radiusMeters !== undefined && (!Number.isFinite(radiusMeters) || radiusMeters <= 0)) {
     errors.push("Check-in radius must be a positive number.");
   }
+  const visitorMinServices =
+    req.body?.visitorMinServices === undefined || req.body?.visitorMinServices === ""
+      ? undefined
+      : Number(req.body.visitorMinServices);
+  if (
+    visitorMinServices !== undefined &&
+    (!Number.isInteger(visitorMinServices) || visitorMinServices < 0 || visitorMinServices > 52)
+  ) {
+    errors.push("Services before a visitor can become a member must be a whole number from 0 to 52.");
+  }
   if (errors.length) return res.status(400).json({ error: errors.join(" ") });
 
   const update = { name, latitude, longitude };
+  if (visitorMinServices !== undefined) update.visitorMinServices = visitorMinServices;
   if (radiusMeters !== undefined) update.radiusMeters = radiusMeters;
   if (phone !== undefined) update.phone = phone || null;
 

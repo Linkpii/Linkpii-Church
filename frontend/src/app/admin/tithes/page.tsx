@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { formatDate, formatMoney, todayIso } from "@/lib/utils";
 import { StatTile } from "@/components/charts/StatTile";
+import WithdrawalsPanel from "@/components/WithdrawalsPanel";
 
 type Member = { id: string; name: string };
 
@@ -120,6 +121,9 @@ export default function TithesPage() {
           <StatTile label="Records" value={stats.count} />
         </div>
       )}
+
+      {/* Admins only (renders nothing for an usher). Reloads when tithes change. */}
+      <WithdrawalsPanel source="tithe" poolName="tithes" refreshKey={stats ? Math.round(stats.total * 100) : 0} />
 
       <div className="card p-6">
         <h2 className="font-semibold text-foreground mb-4">Record a tithe</h2>
