@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { locate, LocateError } from "@/lib/locate";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
@@ -60,24 +61,27 @@ export default function SignupPage() {
   }, [step, lastSentAt]);
 
   function useMyLocation() {
-    if (!("geolocation" in navigator)) {
-      setLocateError("This browser doesn't support location — enter coordinates manually below.");
-      return;
-    }
     setLocating(true);
     setLocateError(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLatitude(String(pos.coords.latitude));
-        setLongitude(String(pos.coords.longitude));
+    locate({ goodEnoughM: 25, settleMs: 15000, hardTimeoutMs: 30000 })
+      .result.then((fix) => {
+        setLatitude(String(fix.lat));
+        setLongitude(String(fix.lng));
+        if (fix.accuracy > 50) {
+          setLocateError(
+            `Only accurate to about ${Math.round(fix.accuracy)} m — too rough for check-in (common on a computer). Sign up on your phone at the church, or set it later in Settings from your phone.`
+          );
+        }
         setLocating(false);
-      },
-      () => {
-        setLocateError("Couldn't get your location — allow location access, or enter coordinates manually below.");
+      })
+      .catch((err) => {
+        setLocateError(
+          err instanceof LocateError && err.why === "unsupported"
+            ? "This browser doesn't support location — enter coordinates manually below."
+            : "Couldn't get your location — allow location access, or enter coordinates manually below."
+        );
         setLocating(false);
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-    );
+      });
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {

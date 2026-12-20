@@ -3,16 +3,21 @@
 import { use, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import Image from "next/image";
+import { locate, LocateError, type Fix } from "@/lib/locate";
 
 type ChildOption = { id: string; name: string };
 
+// When a location check fails the server also says how far away the phone
+// seemed to be and what the allowed distance is, so the page can be specific.
+type Failure = { ok: false; reason: string; distanceMeters?: number; radiusMeters?: number; accuracyMeters?: number | null };
+
 type VerifyResult =
   | { ok: true; venueToken: string; member: { id: string; name: string }; children: ChildOption[] }
-  | { ok: false; reason: string };
+  | Failure;
 
 type CheckInResult =
   | { ok: true; alreadyIn: boolean; memberName: string; serviceName: string }
-  | { ok: false; reason: string };
+  | Failure;
 
 type Step =
   | "loading-church"
@@ -29,8 +34,25 @@ type Step =
 // Maps a backend `reason` code to a message a member (not a developer) can
 // act on. Keep these specific — "something went wrong" isn't actionable
 // when the real reason is "you're not close enough to the building".
+// The message for a failed check-in. For "outside the premises" it says how far
+// away the phone thought it was, so someone who IS at the church can tell the
+// problem is their phone's location (and retry) rather than being told off.
+function failureMessage(r: Failure): string {
+  if (r.reason === "out_of_range" && r.distanceMeters !== undefined && r.radiusMeters !== undefined) {
+    const away = r.distanceMeters >= 1000 ? `${(r.distanceMeters / 1000).toFixed(1)} km` : `${r.distanceMeters} m`;
+    return `Your phone puts you about ${away} from the church, and check-in works within ${r.radiusMeters} m. If you are at the church, your phone's location is off — step outside or near a window and try again, or check in with an usher.`;
+  }
+  return REASON_MESSAGES[r.reason] || "Please see an usher for help.";
+}
+
+// Failures that are about the phone's location, where "Try again" should read
+// the location afresh rather than reuse the old reading.
+const LOCATION_REASONS = new Set(["out_of_range", "low_accuracy", "invalid_location"]);
+
 const REASON_MESSAGES: Record<string, string> = {
   out_of_range: "You appear to be outside the premises. Please check in with an usher instead.",
+  low_accuracy:
+    "Your phone couldn't pinpoint your location well enough. Step outside or near a window, make sure location is on and set to precise, then try again — or check in with an usher.",
   invalid_location: "We couldn't read your device's location. Please try again.",
   not_configured: "Location check-in isn't set up yet — please see an usher.",
   no_active_service: "No service is active right now. Please check in with an usher instead.",
@@ -49,7 +71,8 @@ export default function VenueCheckInPage({ params }: { params: Promise<{ slug: s
   const [step, setStep] = useState<Step>("loading-church");
   const [churchName, setChurchName] = useState<string | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
-  const coordsRef = useRef<{ lat: number; lng: number } | null>(null);
+  const coordsRef = useRef<Fix | null>(null);
+  const [locateNote, setLocateNote] = useState<string | null>(null);
 
   const [phone, setPhone] = useState("");
   const [verifyError, setVerifyError] = useState<string | null>(null);
@@ -85,29 +108,37 @@ export default function VenueCheckInPage({ params }: { params: Promise<{ slug: s
   }, [slug]);
 
   // Request location once the church is confirmed — nothing else on this
-  // page can proceed without it, so there's no point asking later.
+  // page can proceed without it, so there's no point asking later. Waits a few
+  // seconds for a precise fix rather than taking the first (often rough) one.
   useEffect(() => {
     if (step !== "locating") return;
-    if (!("geolocation" in navigator)) {
-      setLocationError("This browser doesn't support location. Please check in with an usher instead.");
-      setStep("location-error");
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        coordsRef.current = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    setLocateNote(null);
+    const job = locate({
+      onProgress: (fix) => setLocateNote(`Location found (accurate to about ${Math.round(fix.accuracy)} m) — improving…`),
+    });
+    let live = true;
+    job.result
+      .then((fix) => {
+        if (!live) return;
+        coordsRef.current = fix;
         setStep("phone");
-      },
-      (err) => {
-        const message =
-          err.code === err.PERMISSION_DENIED
+      })
+      .catch((err) => {
+        if (!live) return;
+        const why = err instanceof LocateError ? err.why : "unavailable";
+        setLocationError(
+          why === "denied"
             ? "Location access was denied. Please allow location for this site and reload, or check in with an usher instead."
-            : "We couldn't get your location. Please try again, or check in with an usher instead.";
-        setLocationError(message);
+            : why === "unsupported"
+              ? "This browser doesn't support location. Please check in with an usher instead."
+              : "We couldn't get your location. Turn on your phone's location (precise/high accuracy), step outside or near a window, and try again — or check in with an usher."
+        );
         setStep("location-error");
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-    );
+      });
+    return () => {
+      live = false;
+      job.cancel();
+    };
   }, [step]);
 
   function retryLocation() {
@@ -129,6 +160,7 @@ export default function VenueCheckInPage({ params }: { params: Promise<{ slug: s
         phone,
         lat: coordsRef.current.lat,
         lng: coordsRef.current.lng,
+        accuracy: coordsRef.current.accuracy,
       });
       if (!data.ok) {
         if (data.reason === "not_found") {
@@ -224,6 +256,7 @@ export default function VenueCheckInPage({ params }: { params: Promise<{ slug: s
         phone: visitorPhone,
         lat: coordsRef.current.lat,
         lng: coordsRef.current.lng,
+        accuracy: coordsRef.current.accuracy,
       });
       setResult(data);
       setStep("result");
@@ -254,7 +287,14 @@ export default function VenueCheckInPage({ params }: { params: Promise<{ slug: s
           </p>
         )}
 
-        {step === "locating" && <p className="text-sm text-muted text-center py-6">Checking your location…</p>}
+        {step === "locating" && (
+          <div className="text-center py-6">
+            <p className="text-sm text-muted">Finding your exact location…</p>
+            <p className="text-xs text-muted mt-2">
+              {locateNote || "This can take up to 15 seconds. Please keep this page open."}
+            </p>
+          </div>
+        )}
 
         {step === "location-error" && (
           <div className="flex flex-col gap-3">
@@ -410,8 +450,21 @@ export default function VenueCheckInPage({ params }: { params: Promise<{ slug: s
                   !
                 </div>
                 <h2 className="text-lg font-semibold text-foreground">Couldn&apos;t check you in</h2>
-                <p className="text-muted text-sm mt-2">{REASON_MESSAGES[result.reason] || "Please see an usher for help."}</p>
-                <button onClick={startOver} className="btn btn-secondary mt-4">
+                <p className="text-muted text-sm mt-2">{failureMessage(result)}</p>
+                <button
+                  onClick={() => {
+                    if (LOCATION_REASONS.has(result.reason)) {
+                      // Read the location afresh — the old reading is what failed.
+                      setResult(null);
+                      setSession(null);
+                      setVerifyError(null);
+                      retryLocation();
+                    } else {
+                      startOver();
+                    }
+                  }}
+                  className="btn btn-secondary mt-4"
+                >
                   Try again
                 </button>
               </>

@@ -59,7 +59,7 @@ const venueLimiter = rateLimit({
   message: { ok: false, reason: "rate_limited" },
 });
 
-// POST /api/attendance/venue-verify  { slug, phone, lat, lng }
+// POST /api/attendance/venue-verify  { slug, phone, lat, lng, accuracy? }
 // Verifies location + looks the member up directly by phone number within
 // that one church — no separate "search your name" step. This is the ONLY
 // step that touches a phone number — everything after it is scoped to the
@@ -79,7 +79,7 @@ router.post("/attendance/venue-verify", venueLimiter, async (req, res) => {
   const church = await Church.findOne({ slug, active: true }).catch(() => null);
   if (!church) return res.json({ ok: false, reason: "unknown_church" });
 
-  const result = await verifyVenueMember(church.id, phone, lat, lng);
+  const result = await verifyVenueMember(church.id, phone, lat, lng, Number(req.body?.accuracy));
   res.json(result);
 });
 
@@ -111,7 +111,7 @@ router.post("/attendance/venue-checkin-child", venueLimiter, async (req, res) =>
   res.json(result);
 });
 
-// POST /api/attendance/venue-checkin-visitor  { slug, name, phone, lat, lng }
+// POST /api/attendance/venue-checkin-visitor  { slug, name, phone, lat, lng, accuracy? }
 // For someone who scans the posted QR code but isn't a registered member yet
 // (venue-verify above would have returned not_found for their phone number).
 // No venueToken/session here — there's no existing identity to scope one to,
@@ -133,7 +133,7 @@ router.post("/attendance/venue-checkin-visitor", venueLimiter, async (req, res) 
   const church = await Church.findOne({ slug, active: true }).catch(() => null);
   if (!church) return res.json({ ok: false, reason: "unknown_church" });
 
-  const result = await checkInVisitorAtVenue(church.id, name, phone, lat, lng);
+  const result = await checkInVisitorAtVenue(church.id, name, phone, lat, lng, Number(req.body?.accuracy));
   res.json(result);
 });
 

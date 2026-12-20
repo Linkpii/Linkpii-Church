@@ -26,6 +26,40 @@ function phonesMatch(a, b) {
   return da.slice(-TAIL) === db.slice(-TAIL);
 }
 
+// --- On-site check (GPS) --------------------------------------------------
+//
+// A phone's GPS is never exact: indoors, or right after the page opens, a fix
+// can easily be 30–150 m off, and the phone itself reports how far off it may
+// be (`accuracy`, in meters). Comparing only the reported point with the
+// church's radius therefore turns people away who are standing inside it. So
+// the check forgives the phone's own stated uncertainty (up to a cap): someone
+// is "on site" when the circle their phone says they are in touches the radius.
+// If the phone's fix is too vague to tell (accuracy worse than POOR), say so
+// instead of claiming they are outside — that is a "try again outdoors"
+// problem, not a "you are not here" one.
+const MAX_ACCURACY_CREDIT_M = 150;
+const POOR_ACCURACY_M = 300;
+
+// Returns null when the person is within range, or a failure result.
+function checkOnSite(church, lat, lng, accuracy) {
+  const radius = Number.isFinite(church.radiusMeters) && church.radiusMeters > 0 ? church.radiusMeters : 200;
+  const distance = distanceMeters(church.latitude, church.longitude, lat, lng);
+  const acc = Number.isFinite(accuracy) && accuracy > 0 ? accuracy : 0;
+  // A fix that vague (worse than POOR) earns no forgiveness: it can't tell us
+  // where the person is, so being near the edge is not enough on its own.
+  const credit = acc > POOR_ACCURACY_M ? 0 : Math.min(acc, MAX_ACCURACY_CREDIT_M);
+  if (distance - credit <= radius) return null;
+  return {
+    ok: false,
+    reason: acc > POOR_ACCURACY_M ? "low_accuracy" : "out_of_range",
+    // Rounded, so the page can say "about 430 m away" without handing out a
+    // precise measurement to anyone probing the check.
+    distanceMeters: Math.round(distance / 10) * 10,
+    radiusMeters: radius,
+    accuracyMeters: acc ? Math.round(acc) : null,
+  };
+}
+
 // "The active service" only ever means "the active service for THIS
 // church" — multiple churches can each have one running at the same time,
 // so churchId is required here, never optional.
@@ -344,7 +378,7 @@ async function syncQueuedCheckIn(item, churchId, checkedInBy) {
 // joining) themselves. `checkedInByUserId`/`checkedInByName` are correctly
 // left unset here — this is a self-service path, not an usher acting on
 // someone's behalf.
-async function checkInVisitorAtVenue(churchId, name, phone, lat, lng) {
+async function checkInVisitorAtVenue(churchId, name, phone, lat, lng, accuracy) {
   const church = await Church.findById(churchId).catch(() => null);
   if (!church || !Number.isFinite(church.latitude) || !Number.isFinite(church.longitude)) {
     return { ok: false, reason: "not_configured" };
@@ -352,10 +386,8 @@ async function checkInVisitorAtVenue(churchId, name, phone, lat, lng) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
     return { ok: false, reason: "invalid_location" };
   }
-  const radius = Number.isFinite(church.radiusMeters) && church.radiusMeters > 0 ? church.radiusMeters : 200;
-  if (distanceMeters(church.latitude, church.longitude, lat, lng) > radius) {
-    return { ok: false, reason: "out_of_range" };
-  }
+  const offSite = checkOnSite(church, lat, lng, accuracy);
+  if (offSite) return offSite;
 
   const service = await getActiveService(church.id);
   if (!service) return { ok: false, reason: "no_active_service" };
@@ -401,7 +433,7 @@ async function checkInVisitorAtVenue(churchId, name, phone, lat, lng) {
 // action in this venue session — checking the member in, checking in one of
 // their children — requires that token and is restricted to that one
 // member and that member's own registered children.
-async function verifyVenueMember(churchId, phone, lat, lng) {
+async function verifyVenueMember(churchId, phone, lat, lng, accuracy) {
   const church = await Church.findById(churchId).catch(() => null);
   if (!church || !Number.isFinite(church.latitude) || !Number.isFinite(church.longitude)) {
     return { ok: false, reason: "not_configured" };
@@ -409,10 +441,8 @@ async function verifyVenueMember(churchId, phone, lat, lng) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
     return { ok: false, reason: "invalid_location" };
   }
-  const radius = Number.isFinite(church.radiusMeters) && church.radiusMeters > 0 ? church.radiusMeters : 200;
-  if (distanceMeters(church.latitude, church.longitude, lat, lng) > radius) {
-    return { ok: false, reason: "out_of_range" };
-  }
+  const offSite = checkOnSite(church, lat, lng, accuracy);
+  if (offSite) return offSite;
 
   const service = await getActiveService(church.id);
   if (!service) return { ok: false, reason: "no_active_service" };
@@ -485,6 +515,7 @@ module.exports = {
   verifyVenueMember,
   checkInSelfAtVenue,
   checkInChildAtVenue,
+  checkOnSite,
   getActiveService,
   // Exported for reuse by the members-import route, which dedupes an
   // uploaded CSV/Excel roster against existing members by the same

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
+import { locate, LocateError } from "@/lib/locate";
 
 type ChurchSettings = {
   id: string;
@@ -25,6 +26,7 @@ export default function SettingsPage() {
   const [longitude, setLongitude] = useState("");
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
+  const [locateNote, setLocateNote] = useState<string | null>(null);
 
   const [email, setEmail] = useState("");
   const [emailSaved, setEmailSaved] = useState<string | null>(null);
@@ -70,24 +72,29 @@ export default function SettingsPage() {
   }
 
   function useMyLocation() {
-    if (!("geolocation" in navigator)) {
-      setLocateError("This browser doesn't support location — enter coordinates manually below.");
-      return;
-    }
     setLocating(true);
     setLocateError(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLatitude(String(pos.coords.latitude));
-        setLongitude(String(pos.coords.longitude));
+    setLocateNote(null);
+    locate({ goodEnoughM: 25, settleMs: 15000, hardTimeoutMs: 30000 })
+      .result.then((fix) => {
+        setLatitude(String(fix.lat));
+        setLongitude(String(fix.lng));
+        const m = Math.round(fix.accuracy);
+        setLocateNote(
+          fix.accuracy <= 50
+            ? `Location set — accurate to about ${m} m.`
+            : `Location set, but only accurate to about ${m} m. That is too rough: this usually happens on a computer. Open this page on your phone, stand at the church entrance, and press this button again.`
+        );
         setLocating(false);
-      },
-      () => {
-        setLocateError("Couldn't get your location — allow location access, or enter coordinates manually below.");
+      })
+      .catch((err) => {
+        setLocateError(
+          err instanceof LocateError && err.why === "unsupported"
+            ? "This browser doesn't support location — enter coordinates manually below."
+            : "Couldn't get your location — allow location access (and turn on precise location), or enter coordinates manually below."
+        );
         setLocating(false);
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-    );
+      });
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -220,15 +227,15 @@ export default function SettingsPage() {
             code to work. Leave coordinates blank to disable self-check-in until you set this.
           </p>
           <p className="text-xs text-muted">
-            <strong className="text-foreground font-medium">This also governs admin/usher check-in</strong> — once
-            you set coordinates here, the QR kiosk scanner, manual check-in, and adding a walk-in visitor all require
-            the admin&apos;s/usher&apos;s own device to be within this same radius too. Leave it blank for now if you
-            aren&apos;t ready for that yet.
+            For the most accurate spot, open this page <strong className="text-foreground font-medium">on your phone</strong>{" "}
+            while standing at the church entrance (a computer only guesses its location and can be hundreds of meters
+            off — that is the most common reason people get turned away).
           </p>
           <button type="button" onClick={useMyLocation} disabled={locating} className="btn btn-secondary self-start">
-            {locating ? "Getting your location…" : "Use my current location"}
+            {locating ? "Getting a precise location… (up to 30 s)" : "Use my current location"}
           </button>
           {locateError && <p className="text-xs text-danger">{locateError}</p>}
+          {locateNote && !locateError && <p className="text-xs text-muted">{locateNote}</p>}
           <div className="grid grid-cols-2 gap-3 mt-1">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="latitude" className="text-xs font-medium text-foreground">
@@ -269,7 +276,11 @@ export default function SettingsPage() {
               defaultValue={church.radiusMeters}
               className="input max-w-[10rem]"
             />
-            <p className="text-xs text-muted">200 is a reasonable default — covers the building and parking lot with GPS drift room.</p>
+            <p className="text-xs text-muted">
+              200 is a good default — covers the building and parking lot. Use 150–300 for most churches; phone GPS can
+              drift 50–100 m indoors, so a very small radius will turn people away. The check also allows for how
+              accurate each phone says its own reading is.
+            </p>
           </div>
         </div>
 
